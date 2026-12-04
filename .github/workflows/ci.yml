@@ -32,6 +32,11 @@ jobs:
         run: |
           cd ${{ github.workspace }}/tests
           python test_screening_scaling.py
+      - name: Test for reads beyond the grids of int1e_grids
+        if: startsWith(matrix.os, 'ubuntu')
+        run: |
+          cd ${{ github.workspace }}/tests
+          python test_int1e_grids_bounds.py
       - name: Test Breit integrals against libcint
         if: startsWith(matrix.os, 'ubuntu')
         run: |
