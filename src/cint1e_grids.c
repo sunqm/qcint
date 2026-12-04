@@ -130,19 +130,27 @@ int CINT1e_grids_loop(double *gctr, CINTEnvVars *envs, double *cache)
                 envs->grids_offset = grids_offset;
                 bgrids = MIN(ngrids - grids_offset, GRID_BLKSIZE);
                 bgrids = ALIGN_UP(bgrids, SIMDD);
+                // nvalid is the number of the caller's points in this block;
+                // bgrids rounds it up to SIMDD. The padding lanes repeat the
+                // last point rather than read the coordinates that follow it:
+                // the grids often end the env array, and a read past its end
+                // can fault. The integrals of the padding lanes are not
+                // copied to the output.
+                const int nvalid = MIN(envs->ngrids - grids_offset, GRID_BLKSIZE);
+                i = 0;
 #if (SIMDD == 8) || __AVX2__
-                for (i = 0; i < bgrids; i += SIMDD) {
+                for (; i + SIMDD <= nvalid; i += SIMDD) {
                         MM_STORE(gridsT+i+GRID_BLKSIZE*0, MM_GATHER(grids+(grids_offset+i)*3+0, vindex, 8));
                         MM_STORE(gridsT+i+GRID_BLKSIZE*1, MM_GATHER(grids+(grids_offset+i)*3+1, vindex, 8));
                         MM_STORE(gridsT+i+GRID_BLKSIZE*2, MM_GATHER(grids+(grids_offset+i)*3+2, vindex, 8));
                 }
-#else
-                for (i = 0; i < bgrids; i++) {
-                        gridsT[i+GRID_BLKSIZE*0] = grids[(grids_offset+i)*3+0];
-                        gridsT[i+GRID_BLKSIZE*1] = grids[(grids_offset+i)*3+1];
-                        gridsT[i+GRID_BLKSIZE*2] = grids[(grids_offset+i)*3+2];
-                }
 #endif
+                for (; i < bgrids; i++) {
+                        const int ig = grids_offset + MIN(i, nvalid - 1);
+                        gridsT[i+GRID_BLKSIZE*0] = grids[ig*3+0];
+                        gridsT[i+GRID_BLKSIZE*1] = grids[ig*3+1];
+                        gridsT[i+GRID_BLKSIZE*2] = grids[ig*3+2];
+                }
 
                 empty[0] = 1;
                 empty[1] = 1;
